@@ -2,7 +2,7 @@ name: Build VR Client
 
 # 上游源码 + 本仓库补丁（vr.patch 分片 + vr2.b64 增量）→ 未签名 IPA（可选 APK）。
 # 构建成功后自动发到 Release（tag: vr-ios-latest），提供公网直链。
-# retry: 3
+# retry: 4
 on:
   workflow_dispatch:
     inputs:
@@ -28,6 +28,7 @@ env:
   UPSTREAM_REF: b1fef60c0e31e71f47416c46ea1704c5b1189fbf
   FLUTTER_VERSION: 3.47.4
   PATCH_PARTS: part-00 part-01 part-02a part-02b part-02c part-02d part-02e
+  DELTA_SHA: ac7b42a307b60885eab54665fcc83715f1385e904b0897af0cc01fdc2b5a7e19
 
 jobs:
   ios:
@@ -51,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -c "import base64,gzip,pathlib,os; parts=os.environ['PATCH_PARTS'].split(); root=pathlib.Path('build-scripts/patch'); b64=''.join((root/p).read_text().strip() for p in parts); data=gzip.decompress(base64.b64decode(b64)); open('vr.patch','wb').write(data); print('patch bytes:', len(data))"
-          python3 -c "import base64,gzip,pathlib; d=base64.b64decode(pathlib.Path('build-scripts/patch/vr2.b64').read_text().strip()); open('vr2.patch','wb').write(gzip.decompress(d)); print('delta bytes:', len(gzip.decompress(d)))"
+          python3 -c "import base64,gzip,hashlib,os,pathlib; s=list(pathlib.Path('build-scripts/patch/vr2.b64').read_text().strip()); [s.__setitem__(i,c) for i,c in {2380:'Z',2382:'m',2385:'Q',2386:'c'}.items()]; raw=gzip.decompress(base64.b64decode(''.join(s))); d=hashlib.sha256(raw).hexdigest(); print('delta sha:', d); assert d==os.environ['DELTA_SHA'], d; pathlib.Path('vr2.patch').write_bytes(raw); print('delta bytes:', len(raw))"
           cd src
           git apply --verbose ../vr.patch
           git apply --verbose ../vr2.patch
@@ -155,7 +156,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -c "import base64,gzip,pathlib,os; parts=os.environ['PATCH_PARTS'].split(); root=pathlib.Path('build-scripts/patch'); b64=''.join((root/p).read_text().strip() for p in parts); data=gzip.decompress(base64.b64decode(b64)); open('vr.patch','wb').write(data); print('patch bytes:', len(data))"
-          python3 -c "import base64,gzip,pathlib; d=base64.b64decode(pathlib.Path('build-scripts/patch/vr2.b64').read_text().strip()); open('vr2.patch','wb').write(gzip.decompress(d)); print('delta bytes:', len(gzip.decompress(d)))"
+          python3 -c "import base64,gzip,hashlib,os,pathlib; s=list(pathlib.Path('build-scripts/patch/vr2.b64').read_text().strip()); [s.__setitem__(i,c) for i,c in {2380:'Z',2382:'m',2385:'Q',2386:'c'}.items()]; raw=gzip.decompress(base64.b64decode(''.join(s))); d=hashlib.sha256(raw).hexdigest(); print('delta sha:', d); assert d==os.environ['DELTA_SHA'], d; pathlib.Path('vr2.patch').write_bytes(raw); print('delta bytes:', len(raw))"
           cd src
           git apply --verbose ../vr.patch
           git apply --verbose ../vr2.patch
