@@ -1,6 +1,7 @@
 name: Build VR Client
 
-# 上游源码 + 本仓库补丁 → 未签名 IPA（可选 APK）。
+# 上游源码 + 本仓库补丁（base64+gzip 分片）→ 未签名 IPA（可选 APK）。
+# 本仓库只存构建脚本与补丁，不存上游代码。
 on:
   workflow_dispatch:
     inputs:
@@ -20,6 +21,7 @@ env:
   UPSTREAM_REPO: tinypinglite/sakuramedia
   UPSTREAM_REF: b1fef60c0e31e71f47416c46ea1704c5b1189fbf
   FLUTTER_VERSION: 3.47.4
+  PATCH_PARTS: part-00 part-01 part-02a part-02b part-02c part-02d part-02e
 
 jobs:
   ios:
@@ -42,9 +44,10 @@ jobs:
       - name: Apply VR patch
         run: |
           set -euo pipefail
-          cat build-scripts/patch/part-* > "$RUNNER_TEMP/vr.patch"
+          python3 -c "import base64,gzip,pathlib,os; parts=os.environ['PATCH_PARTS'].split(); root=pathlib.Path('build-scripts/patch'); b64=''.join((root/p).read_text().strip() for p in parts); data=gzip.decompress(base64.b64decode(b64)); open('vr.patch','wb').write(data); print('patch bytes:', len(data))"
           cd src
-          git apply --verbose "$RUNNER_TEMP/vr.patch"
+          git apply --verbose ../vr.patch
+          git status --short | head -40
 
       - uses: subosito/flutter-action@v2
         with:
@@ -68,6 +71,7 @@ jobs:
         run: flutter build ios --release --no-codesign
 
       - name: Package unsigned IPA
+        if: success()
         working-directory: src
         run: |
           set -euo pipefail
@@ -75,12 +79,20 @@ jobs:
           mkdir Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qry sakuramedia-vr-ios.ipa Payload
+          ls -lh sakuramedia-vr-ios.ipa
 
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: sakuramedia-vr-ios-unsigned
           path: src/sakuramedia-vr-ios.ipa
           if-no-files-found: error
+
+      - name: Upload build log on failure
+        if: failure()
+        working-directory: src
+        run: |
+          find build -name '*.log' -maxdepth 4 -print -exec tail -n 200 {} \; 2>/dev/null || true
 
   android:
     if: ${{ inputs.build_android }}
@@ -102,9 +114,10 @@ jobs:
       - name: Apply VR patch
         run: |
           set -euo pipefail
-          cat build-scripts/patch/part-* > "$RUNNER_TEMP/vr.patch"
+          python3 -c "import base64,gzip,pathlib,os; parts=os.environ['PATCH_PARTS'].split(); root=pathlib.Path('build-scripts/patch'); b64=''.join((root/p).read_text().strip() for p in parts); data=gzip.decompress(base64.b64decode(b64)); open('vr.patch','wb').write(data); print('patch bytes:', len(data))"
           cd src
-          git apply --verbose "$RUNNER_TEMP/vr.patch"
+          git apply --verbose ../vr.patch
+          git status --short | head -40
 
       - uses: actions/setup-java@v4
         with:
@@ -138,6 +151,7 @@ jobs:
         run: flutter build apk --release --target-platform android-arm64
 
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: sakuramedia-vr-android
           path: src/build/app/outputs/flutter-apk/app-release.apk
