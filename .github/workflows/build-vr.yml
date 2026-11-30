@@ -2,6 +2,7 @@ name: Build VR Client
 
 # 上游源码 + 本仓库补丁（base64+gzip 分片）→ 未签名 IPA（可选 APK）。
 # 每次构建成功后同时发到 Release（tag: vr-ios-latest），得到公网直链。
+# retry: 2
 on:
   workflow_dispatch:
     inputs:
@@ -32,7 +33,7 @@ jobs:
   ios:
     if: ${{ github.event_name == 'push' || inputs.build_ios }}
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Checkout build scripts
         uses: actions/checkout@v5
