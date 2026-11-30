@@ -1,8 +1,8 @@
 name: Build VR Client
 
-# 上游源码 + 本仓库补丁（base64+gzip 分片）→ 未签名 IPA（可选 APK）。
-# 每次构建成功后同时发到 Release（tag: vr-ios-latest），得到公网直链。
-# retry: 2
+# 上游源码 + 本仓库补丁（vr.patch 分片 + vr2.b64 增量）→ 未签名 IPA（可选 APK）。
+# 构建成功后自动发到 Release（tag: vr-ios-latest），提供公网直链。
+# retry: 3
 on:
   workflow_dispatch:
     inputs:
@@ -51,8 +51,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 -c "import base64,gzip,pathlib,os; parts=os.environ['PATCH_PARTS'].split(); root=pathlib.Path('build-scripts/patch'); b64=''.join((root/p).read_text().strip() for p in parts); data=gzip.decompress(base64.b64decode(b64)); open('vr.patch','wb').write(data); print('patch bytes:', len(data))"
+          python3 -c "import base64,gzip,pathlib; d=base64.b64decode(pathlib.Path('build-scripts/patch/vr2.b64').read_text().strip()); open('vr2.patch','wb').write(gzip.decompress(d)); print('delta bytes:', len(gzip.decompress(d)))"
           cd src
           git apply --verbose ../vr.patch
+          git apply --verbose ../vr2.patch
           git status --short | head -40
 
       - uses: subosito/flutter-action@v2
@@ -153,8 +155,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 -c "import base64,gzip,pathlib,os; parts=os.environ['PATCH_PARTS'].split(); root=pathlib.Path('build-scripts/patch'); b64=''.join((root/p).read_text().strip() for p in parts); data=gzip.decompress(base64.b64decode(b64)); open('vr.patch','wb').write(data); print('patch bytes:', len(data))"
+          python3 -c "import base64,gzip,pathlib; d=base64.b64decode(pathlib.Path('build-scripts/patch/vr2.b64').read_text().strip()); open('vr2.patch','wb').write(gzip.decompress(d)); print('delta bytes:', len(gzip.decompress(d)))"
           cd src
           git apply --verbose ../vr.patch
+          git apply --verbose ../vr2.patch
           git status --short | head -40
 
       - uses: actions/setup-java@v4
