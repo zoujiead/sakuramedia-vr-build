@@ -1,7 +1,7 @@
 name: Build VR Client
 
 # 上游源码 + 本仓库补丁（base64+gzip 分片）→ 未签名 IPA（可选 APK）。
-# 推送到 main 或手动 Run workflow 触发；失败时把构建日志推到 buildlog 分支。
+# 每次构建成功后同时发到 Release（tag: vr-ios-latest），得到公网直链。
 on:
   workflow_dispatch:
     inputs:
@@ -98,6 +98,21 @@ jobs:
             src/sakuramedia-vr-ios.ipa.sha256
           if-no-files-found: error
 
+      - name: Publish IPA to release
+        if: success()
+        working-directory: src
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG=vr-ios-latest
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+              --title "SakuraMedia VR for iOS (unsigned)" \
+              --notes "上游 ${UPSTREAM_REF} + 本项目 VR 补丁；每次构建后覆盖更新。未签名，请用 Sideloadly / AltStore / TrollStore 自签安装。"
+          fi
+          gh release upload "$TAG" sakuramedia-vr-ios.ipa sakuramedia-vr-ios.ipa.sha256 --clobber -R "$GITHUB_REPOSITORY"
+
       - name: Publish build log on failure
         if: failure()
         env:
@@ -180,6 +195,21 @@ jobs:
           name: sakuramedia-vr-android
           path: src/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+      - name: Publish APK to release
+        if: success()
+        working-directory: src
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG=vr-android-latest
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+              --title "SakuraMedia VR for Android (signed)" \
+              --notes "上游 ${UPSTREAM_REF} + 本项目 VR 补丁；每次构建后覆盖更新。"
+          fi
+          gh release upload "$TAG" build/app/outputs/flutter-apk/app-release.apk --clobber -R "$GITHUB_REPOSITORY"
 
       - name: Publish build log on failure
         if: failure()
