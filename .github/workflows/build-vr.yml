@@ -1,0 +1,144 @@
+name: Build VR Client
+
+# 上游源码 + 本仓库补丁 → 未签名 IPA（可选 APK）。
+on:
+  workflow_dispatch:
+    inputs:
+      build_ios:
+        description: 构建未签名 IPA（自签安装用）
+        type: boolean
+        default: true
+      build_android:
+        description: 顺带构建 Android APK
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM_REPO: tinypinglite/sakuramedia
+  UPSTREAM_REF: b1fef60c0e31e71f47416c46ea1704c5b1189fbf
+  FLUTTER_VERSION: 3.47.4
+
+jobs:
+  ios:
+    if: ${{ inputs.build_ios }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout build scripts
+        uses: actions/checkout@v5
+        with:
+          path: build-scripts
+
+      - name: Checkout upstream sources
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ env.UPSTREAM_REPO }}
+          ref: ${{ env.UPSTREAM_REF }}
+          path: src
+
+      - name: Apply VR patch
+        run: |
+          set -euo pipefail
+          cat build-scripts/patch/part-* > "$RUNNER_TEMP/vr.patch"
+          cd src
+          git apply --verbose "$RUNNER_TEMP/vr.patch"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Toolchain info
+        run: |
+          xcodebuild -version
+          flutter --version
+
+      - name: Flutter dependencies
+        working-directory: src
+        run: |
+          flutter pub get
+          flutter gen-l10n
+
+      - name: Build unsigned app
+        working-directory: src
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        working-directory: src
+        run: |
+          set -euo pipefail
+          rm -rf Payload sakuramedia-vr-ios.ipa
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry sakuramedia-vr-ios.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sakuramedia-vr-ios-unsigned
+          path: src/sakuramedia-vr-ios.ipa
+          if-no-files-found: error
+
+  android:
+    if: ${{ inputs.build_android }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout build scripts
+        uses: actions/checkout@v5
+        with:
+          path: build-scripts
+
+      - name: Checkout upstream sources
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ env.UPSTREAM_REPO }}
+          ref: ${{ env.UPSTREAM_REF }}
+          path: src
+
+      - name: Apply VR patch
+        run: |
+          set -euo pipefail
+          cat build-scripts/patch/part-* > "$RUNNER_TEMP/vr.patch"
+          cd src
+          git apply --verbose "$RUNNER_TEMP/vr.patch"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Flutter dependencies
+        working-directory: src
+        run: |
+          flutter pub get
+          flutter gen-l10n
+
+      - name: Ephemeral signing key
+        working-directory: src
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -keystore android/vr-upload.jks -storetype JKS \
+            -keyalg RSA -keysize 2048 -validity 10000 -alias vr \
+            -storepass sakuramedia -keypass sakuramedia \
+            -dname "CN=SakuraMedia VR, OU=Self, O=Self, L=NA, S=NA, C=CN"
+          printf 'storeFile=vr-upload.jks\nstorePassword=sakuramedia\nkeyAlias=vr\nkeyPassword=sakuramedia\n' > android/key.properties
+
+      - name: Build APK
+        working-directory: src
+        run: flutter build apk --release --target-platform android-arm64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sakuramedia-vr-android
+          path: src/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
