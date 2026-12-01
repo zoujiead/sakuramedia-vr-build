@@ -1,8 +1,8 @@
 name: Build VR Client
 
-# 上游源码 + 本仓库补丁（vr.patch 分片 + vr2/vr3/vr4/vr5/vr6/vr7/vr8 增量）→ 未签名 IPA（可选 APK）。
+# 上游源码 + 本仓库补丁（vr.patch 分片 + vr2/vr3/vr4/vr5/vr6/vr7/vr8/vr9 增量）→ 未签名 IPA（可选 APK）。
 # 构建成功后自动发到 Release（tag: vr-ios-latest），提供公网直链。
-# retry: 12
+# retry: 13
 on:
   workflow_dispatch:
     inputs:
@@ -35,6 +35,7 @@ env:
   DELTA6_SHA: b2710d10d6bb723c5a1a688960811ae6691ba814487619c955ab2289d4aa847e
   DELTA7_SHA: fa315dfe4992d0a847d96f76336afca1653047e830e3d0392e23412c942c6e86
   DELTA8_SHA: 49a06fce4244e96dac48fa1791623d3763f38e56f878259e3cbe8f702e93c862
+  DELTA9_SHA: e5d4bbeeac0a31f148ebf8d40803444caef4287f5cc8f529009ec06d9d4fb21e
 
 jobs:
   ios:
@@ -65,6 +66,7 @@ jobs:
           python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr6_{i}.b64').read_text().strip() for i in range(2)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta6 sha:', d); assert d==os.environ['DELTA6_SHA'], d; pathlib.Path('vr6.patch').write_bytes(raw); print('delta6 bytes:', len(raw))"
           python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr7_{i}.b64').read_text().strip() for i in range(4)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta7 sha:', d); assert d==os.environ['DELTA7_SHA'], d; pathlib.Path('vr7.patch').write_bytes(raw); print('delta7 bytes:', len(raw))"
           python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr8_{i}.b64').read_text().strip() for i in range(3)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta8 sha:', d); assert d==os.environ['DELTA8_SHA'], d; pathlib.Path('vr8.patch').write_bytes(raw); print('delta8 bytes:', len(raw))"
+          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr9_{i}.b64').read_text().strip() for i in range(3)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta9 sha:', d); assert d==os.environ['DELTA9_SHA'], d; pathlib.Path('vr9.patch').write_bytes(raw); print('delta9 bytes:', len(raw))"
           cd src
           git apply --verbose ../vr.patch
           git apply --verbose ../vr2.patch
@@ -74,6 +76,7 @@ jobs:
           git apply --verbose ../vr6.patch
           git apply --verbose ../vr7.patch
           git apply --verbose ../vr8.patch
+          git apply --verbose ../vr9.patch
           git status --short | head -40
 
       - uses: subosito/flutter-action@v2
@@ -180,6 +183,7 @@ jobs:
           python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr6_{i}.b64').read_text().strip() for i in range(2)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta6 sha:', d); assert d==os.environ['DELTA6_SHA'], d; pathlib.Path('vr6.patch').write_bytes(raw); print('delta6 bytes:', len(raw))"
           python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr7_{i}.b64').read_text().strip() for i in range(4)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta7 sha:', d); assert d==os.environ['DELTA7_SHA'], d; pathlib.Path('vr7.patch').write_bytes(raw); print('delta7 bytes:', len(raw))"
           python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr8_{i}.b64').read_text().strip() for i in range(3)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta8 sha:', d); assert d==os.environ['DELTA8_SHA'], d; pathlib.Path('vr8.patch').write_bytes(raw); print('delta8 bytes:', len(raw))"
+          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr9_{i}.b64').read_text().strip() for i in range(3)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta9 sha:', d); assert d==os.environ['DELTA9_SHA'], d; pathlib.Path('vr9.patch').write_bytes(raw); print('delta9 bytes:', len(raw))"
           cd src
           git apply --verbose ../vr.patch
           git apply --verbose ../vr2.patch
@@ -189,6 +193,7 @@ jobs:
           git apply --verbose ../vr6.patch
           git apply --verbose ../vr7.patch
           git apply --verbose ../vr8.patch
+          git apply --verbose ../vr9.patch
           git status --short | head -40
 
       - uses: actions/setup-java@v4
