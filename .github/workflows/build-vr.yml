@@ -2,7 +2,7 @@ name: Build VR Client
 
 # 上游源码 + 本仓库补丁（vr.patch 分片 + vr2/vr3/vr4 增量）→ 未签名 IPA（可选 APK）。
 # 构建成功后自动发到 Release（tag: vr-ios-latest），提供公网直链。
-# retry: 6
+# retry: 7
 on:
   workflow_dispatch:
     inputs:
@@ -56,7 +56,7 @@ jobs:
           python3 -c "import base64,gzip,pathlib,os; parts=os.environ['PATCH_PARTS'].split(); root=pathlib.Path('build-scripts/patch'); b64=''.join((root/p).read_text().strip() for p in parts); data=gzip.decompress(base64.b64decode(b64)); open('vr.patch','wb').write(data); print('patch bytes:', len(data))"
           python3 -c "import base64,gzip,hashlib,os,pathlib; s=list(pathlib.Path('build-scripts/patch/vr2.b64').read_text().strip()); [s.__setitem__(i,c) for i,c in {2380:'Z',2382:'m',2385:'Q',2386:'c'}.items()]; raw=gzip.decompress(base64.b64decode(''.join(s))); d=hashlib.sha256(raw).hexdigest(); print('delta2 sha:', d); assert d==os.environ['DELTA2_SHA'], d; pathlib.Path('vr2.patch').write_bytes(raw); print('delta2 bytes:', len(raw))"
           python3 -c "import base64,gzip,hashlib,os,pathlib; raw=gzip.decompress(base64.b64decode(pathlib.Path('build-scripts/patch/vr3.b64').read_text().strip())); d=hashlib.sha256(raw).hexdigest(); print('delta3 sha:', d); assert d==os.environ['DELTA3_SHA'], d; pathlib.Path('vr3.patch').write_bytes(raw); print('delta3 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; raw=gzip.decompress(base64.b64decode(pathlib.Path('build-scripts/patch/vr4.b64').read_text().strip())); d=hashlib.sha256(raw).hexdigest(); print('delta4 sha:', d); assert d==os.environ['DELTA4_SHA'], d; pathlib.Path('vr4.patch').write_bytes(raw); print('delta4 bytes:', len(raw))"
+          python3 -c "import base64,gzip,hashlib,os,pathlib; raw=gzip.decompress(base64.b64decode((pathlib.Path('build-scripts/patch/vr4a.b64').read_text().strip()+pathlib.Path('build-scripts/patch/vr4b.b64').read_text().strip()))); d=hashlib.sha256(raw).hexdigest(); print('delta4 sha:', d); assert d==os.environ['DELTA4_SHA'], d; pathlib.Path('vr4.patch').write_bytes(raw); print('delta4 bytes:', len(raw))"
           cd src
           git apply --verbose ../vr.patch
           git apply --verbose ../vr2.patch
@@ -163,7 +163,7 @@ jobs:
           python3 -c "import base64,gzip,pathlib,os; parts=os.environ['PATCH_PARTS'].split(); root=pathlib.Path('build-scripts/patch'); b64=''.join((root/p).read_text().strip() for p in parts); data=gzip.decompress(base64.b64decode(b64)); open('vr.patch','wb').write(data); print('patch bytes:', len(data))"
           python3 -c "import base64,gzip,hashlib,os,pathlib; s=list(pathlib.Path('build-scripts/patch/vr2.b64').read_text().strip()); [s.__setitem__(i,c) for i,c in {2380:'Z',2382:'m',2385:'Q',2386:'c'}.items()]; raw=gzip.decompress(base64.b64decode(''.join(s))); d=hashlib.sha256(raw).hexdigest(); print('delta2 sha:', d); assert d==os.environ['DELTA2_SHA'], d; pathlib.Path('vr2.patch').write_bytes(raw); print('delta2 bytes:', len(raw))"
           python3 -c "import base64,gzip,hashlib,os,pathlib; raw=gzip.decompress(base64.b64decode(pathlib.Path('build-scripts/patch/vr3.b64').read_text().strip())); d=hashlib.sha256(raw).hexdigest(); print('delta3 sha:', d); assert d==os.environ['DELTA3_SHA'], d; pathlib.Path('vr3.patch').write_bytes(raw); print('delta3 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; raw=gzip.decompress(base64.b64decode(pathlib.Path('build-scripts/patch/vr4.b64').read_text().strip())); d=hashlib.sha256(raw).hexdigest(); print('delta4 sha:', d); assert d==os.environ['DELTA4_SHA'], d; pathlib.Path('vr4.patch').write_bytes(raw); print('delta4 bytes:', len(raw))"
+          python3 -c "import base64,gzip,hashlib,os,pathlib; raw=gzip.decompress(base64.b64decode((pathlib.Path('build-scripts/patch/vr4a.b64').read_text().strip()+pathlib.Path('build-scripts/patch/vr4b.b64').read_text().strip()))); d=hashlib.sha256(raw).hexdigest(); print('delta4 sha:', d); assert d==os.environ['DELTA4_SHA'], d; pathlib.Path('vr4.patch').write_bytes(raw); print('delta4 bytes:', len(raw))"
           cd src
           git apply --verbose ../vr.patch
           git apply --verbose ../vr2.patch
@@ -187,7 +187,6 @@ jobs:
         run: |
           flutter pub get
           flutter gen-l10n
-
       - name: Ephemeral signing key
         working-directory: src
         run: |
