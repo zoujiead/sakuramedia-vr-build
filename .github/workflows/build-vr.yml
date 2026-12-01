@@ -1,24 +1,12 @@
 name: Build VR Client
 
-# 上游源码 + 本仓库补丁（vr.patch 分片 + vr2/vr3/vr4/vr5/vr6/vr7/vr8/vr9/vr10/vr11/vr12 增量）→ 未签名 IPA（可选 APK）。
-# 构建成功后自动发到 Release（tag: vr-ios-latest），提供公网直链。
-# retry: 18
+# 上游源码 + 本仓库 patch/ 下的增量补丁 → 未签名 IPA，成功后覆盖发到 Release（tag: vr-ios-latest）。
+# 补丁还原逻辑在 .github/scripts/restore_patches.py（带 sha256 断言，防止分片被抄坏）。
 on:
   workflow_dispatch:
-    inputs:
-      build_ios:
-        description: 构建未签名 IPA（自签安装用）
-        type: boolean
-        default: true
-      build_android:
-        description: 顺带构建 Android APK
-        type: boolean
-        default: false
   push:
     branches: [main]
     paths-ignore:
-      - 'patch/**'
-      - 'build-scripts/patch/**'
       - '**.md'
 
 permissions:
@@ -28,22 +16,9 @@ env:
   UPSTREAM_REPO: tinypinglite/sakuramedia
   UPSTREAM_REF: b1fef60c0e31e71f47416c46ea1704c5b1189fbf
   FLUTTER_VERSION: 3.47.4
-  PATCH_PARTS: part-00 part-01 part-02a part-02b part-02c part-02d part-02e
-  DELTA2_SHA: ac7b42a307b60885eab54665fcc83715f1385e904b0897af0cc01fdc2b5a7e19
-  DELTA3_SHA: bc1a262b5749b45705d47d8f72d56e514ef3e44d33654fe568bd0eb2f93b6a57
-  DELTA4_SHA: d7647e625348d64d857963ff3a9887ec8da58ebf26ea214328326ceec2b991c9
-  DELTA5_SHA: 911e200ebfb710229e77cda0f3f8e30ca8ae888658f838b1a63be6e85038c3de
-  DELTA6_SHA: b2710d10d6bb723c5a1a688960811ae6691ba814487619c955ab2289d4aa847e
-  DELTA7_SHA: fa315dfe4992d0a847d96f76336afca1653047e830e3d0392e23412c942c6e86
-  DELTA8_SHA: 49a06fce4244e96dac48fa1791623d3763f38e56f878259e3cbe8f702e93c862
-  DELTA9_SHA: e5d4bbeeac0a31f148ebf8d40803444caef4287f5cc8f529009ec06d9d4fb21e
-  DELTA10_SHA: fb6741d293fef1be751c319c86dcbb81e4e0da39949a4a96af05b92d8a0a86d0
-  DELTA11_SHA: 3903071240a2f4f426b664d8b7b26abc1bb71b851fe6581cc25dfe6fefcc584f
-  DELTA12_SHA: 0c98d6d7cc4b055f8cda23bdee8fb70a9967b5c73212fed53078108d806a5624
 
 jobs:
   ios:
-    if: ${{ github.event_name == 'push' || inputs.build_ios }}
     runs-on: macos-26-intel
     timeout-minutes: 120
     steps:
@@ -59,34 +34,20 @@ jobs:
           ref: ${{ env.UPSTREAM_REF }}
           path: src
 
-      - name: Apply VR patch
+      - name: Restore patches
+        working-directory: build-scripts
         run: |
           set -euo pipefail
-          python3 -c "import base64,gzip,pathlib,os; parts=os.environ['PATCH_PARTS'].split(); root=pathlib.Path('build-scripts/patch'); b64=''.join((root/p).read_text().strip() for p in parts); data=gzip.decompress(base64.b64decode(b64)); open('vr.patch','wb').write(data); print('patch bytes:', len(data))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; s=list(pathlib.Path('build-scripts/patch/vr2.b64').read_text().strip()); [s.__setitem__(i,c) for i,c in {2380:'Z',2382:'m',2385:'Q',2386:'c'}.items()]; raw=gzip.decompress(base64.b64decode(''.join(s))); d=hashlib.sha256(raw).hexdigest(); print('delta2 sha:', d); assert d==os.environ['DELTA2_SHA'], d; pathlib.Path('vr2.patch').write_bytes(raw); print('delta2 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; raw=gzip.decompress(base64.b64decode(pathlib.Path('build-scripts/patch/vr3.b64').read_text().strip())); d=hashlib.sha256(raw).hexdigest(); print('delta3 sha:', d); assert d==os.environ['DELTA3_SHA'], d; pathlib.Path('vr3.patch').write_bytes(raw); print('delta3 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; raw=gzip.decompress(base64.b64decode((pathlib.Path('build-scripts/patch/vr4a.b64').read_text().strip()+pathlib.Path('build-scripts/patch/vr4b.b64').read_text().strip()))); d=hashlib.sha256(raw).hexdigest(); print('delta4 sha:', d); assert d==os.environ['DELTA4_SHA'], d; pathlib.Path('vr4.patch').write_bytes(raw); print('delta4 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr5_{i}.b64').read_text().strip() for i in range(6)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta5 sha:', d); assert d==os.environ['DELTA5_SHA'], d; pathlib.Path('vr5.patch').write_bytes(raw); print('delta5 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr6_{i}.b64').read_text().strip() for i in range(2)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta6 sha:', d); assert d==os.environ['DELTA6_SHA'], d; pathlib.Path('vr6.patch').write_bytes(raw); print('delta6 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr7_{i}.b64').read_text().strip() for i in range(4)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta7 sha:', d); assert d==os.environ['DELTA7_SHA'], d; pathlib.Path('vr7.patch').write_bytes(raw); print('delta7 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr8_{i}.b64').read_text().strip() for i in range(3)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta8 sha:', d); assert d==os.environ['DELTA8_SHA'], d; pathlib.Path('vr8.patch').write_bytes(raw); print('delta8 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr9_{i}.b64').read_text().strip() for i in range(3)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta9 sha:', d); assert d==os.environ['DELTA9_SHA'], d; pathlib.Path('vr9.patch').write_bytes(raw); print('delta9 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr10_{i}.b64').read_text().strip() for i in range(3)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta10 sha:', d); assert d==os.environ['DELTA10_SHA'], d; pathlib.Path('vr10.patch').write_bytes(raw); print('delta10 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr11_{i}.b64').read_text().strip() for i in range(6)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta11 sha:', d); assert d==os.environ['DELTA11_SHA'], d; pathlib.Path('vr11.patch').write_bytes(raw); print('delta11 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr12_{i}.b64').read_text().strip() for i in range(4)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta12 sha:', d); assert d==os.environ['DELTA12_SHA'], d; pathlib.Path('vr12.patch').write_bytes(raw); print('delta12 bytes:', len(raw))"
-          cd src
-          git apply --verbose ../vr.patch
-          git apply --verbose ../vr2.patch
-          git apply --verbose ../vr3.patch
-          git apply --verbose ../vr4.patch
-          git apply --verbose ../vr5.patch
-          git apply --verbose ../vr6.patch
-          git apply --verbose ../vr7.patch
-          git apply --verbose ../vr8.patch
-          git apply --verbose ../vr9.patch
-          git apply --verbose ../vr10.patch
-          git apply --verbose ../vr11.patch
-          git apply --verbose ../vr12.patch
+          python3 .github/scripts/restore_patches.py
+
+      - name: Apply patches
+        working-directory: src
+        run: |
+          set -euo pipefail
+          for p in vr vr2 vr3 vr4 vr5 vr6 vr7 vr8 vr9 vr10 vr11 vr12 vr13; do
+            git apply --verbose "../build-scripts/$p.patch"
+          done
+          grep -n '^version:' pubspec.yaml
           git status --short | head -40
 
       - uses: subosito/flutter-action@v2
@@ -105,6 +66,7 @@ jobs:
         run: |
           flutter pub get
           flutter gen-l10n
+
       - name: Build unsigned app
         working-directory: src
         run: |
@@ -121,6 +83,7 @@ jobs:
           cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qry sakuramedia-vr-ios.ipa Payload
           shasum -a 256 sakuramedia-vr-ios.ipa | tee sakuramedia-vr-ios.ipa.sha256
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Payload/Runner.app/Info.plist
           ls -lh sakuramedia-vr-ios.ipa
 
       - uses: actions/upload-artifact@v4
@@ -163,123 +126,4 @@ jobs:
           cp "$LOG" build.log
           git add build.log
           git commit -qm "ios ci log run ${GITHUB_RUN_ID}"
-          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/buildlog
-
-  android:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_android }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - name: Checkout build scripts
-        uses: actions/checkout@v5
-        with:
-          path: build-scripts
-
-      - name: Checkout upstream sources
-        uses: actions/checkout@v5
-        with:
-          repository: ${{ env.UPSTREAM_REPO }}
-          ref: ${{ env.UPSTREAM_REF }}
-          path: src
-
-      - name: Apply VR patch
-        run: |
-          set -euo pipefail
-          python3 -c "import base64,gzip,pathlib,os; parts=os.environ['PATCH_PARTS'].split(); root=pathlib.Path('build-scripts/patch'); b64=''.join((root/p).read_text().strip() for p in parts); data=gzip.decompress(base64.b64decode(b64)); open('vr.patch','wb').write(data); print('patch bytes:', len(data))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; s=list(pathlib.Path('build-scripts/patch/vr2.b64').read_text().strip()); [s.__setitem__(i,c) for i,c in {2380:'Z',2382:'m',2385:'Q',2386:'c'}.items()]; raw=gzip.decompress(base64.b64decode(''.join(s))); d=hashlib.sha256(raw).hexdigest(); print('delta2 sha:', d); assert d==os.environ['DELTA2_SHA'], d; pathlib.Path('vr2.patch').write_bytes(raw); print('delta2 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; raw=gzip.decompress(base64.b64decode(pathlib.Path('build-scripts/patch/vr3.b64').read_text().strip())); d=hashlib.sha256(raw).hexdigest(); print('delta3 sha:', d); assert d==os.environ['DELTA3_SHA'], d; pathlib.Path('vr3.patch').write_bytes(raw); print('delta3 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; raw=gzip.decompress(base64.b64decode((pathlib.Path('build-scripts/patch/vr4a.b64').read_text().strip()+pathlib.Path('build-scripts/patch/vr4b.b64').read_text().strip()))); d=hashlib.sha256(raw).hexdigest(); print('delta4 sha:', d); assert d==os.environ['DELTA4_SHA'], d; pathlib.Path('vr4.patch').write_bytes(raw); print('delta4 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr5_{i}.b64').read_text().strip() for i in range(6)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta5 sha:', d); assert d==os.environ['DELTA5_SHA'], d; pathlib.Path('vr5.patch').write_bytes(raw); print('delta5 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr6_{i}.b64').read_text().strip() for i in range(2)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta6 sha:', d); assert d==os.environ['DELTA6_SHA'], d; pathlib.Path('vr6.patch').write_bytes(raw); print('delta6 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr7_{i}.b64').read_text().strip() for i in range(4)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta7 sha:', d); assert d==os.environ['DELTA7_SHA'], d; pathlib.Path('vr7.patch').write_bytes(raw); print('delta7 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr8_{i}.b64').read_text().strip() for i in range(3)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta8 sha:', d); assert d==os.environ['DELTA8_SHA'], d; pathlib.Path('vr8.patch').write_bytes(raw); print('delta8 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr9_{i}.b64').read_text().strip() for i in range(3)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta9 sha:', d); assert d==os.environ['DELTA9_SHA'], d; pathlib.Path('vr9.patch').write_bytes(raw); print('delta9 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr10_{i}.b64').read_text().strip() for i in range(3)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta10 sha:', d); assert d==os.environ['DELTA10_SHA'], d; pathlib.Path('vr10.patch').write_bytes(raw); print('delta10 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr11_{i}.b64').read_text().strip() for i in range(6)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta11 sha:', d); assert d==os.environ['DELTA11_SHA'], d; pathlib.Path('vr11.patch').write_bytes(raw); print('delta11 bytes:', len(raw))"
-          python3 -c "import base64,gzip,hashlib,os,pathlib; root=pathlib.Path('build-scripts/patch'); b64=''.join((root/f'vr12_{i}.b64').read_text().strip() for i in range(4)); raw=gzip.decompress(base64.b64decode(b64)); d=hashlib.sha256(raw).hexdigest(); print('delta12 sha:', d); assert d==os.environ['DELTA12_SHA'], d; pathlib.Path('vr12.patch').write_bytes(raw); print('delta12 bytes:', len(raw))"
-          cd src
-          git apply --verbose ../vr.patch
-          git apply --verbose ../vr2.patch
-          git apply --verbose ../vr3.patch
-          git apply --verbose ../vr4.patch
-          git apply --verbose ../vr5.patch
-          git apply --verbose ../vr6.patch
-          git apply --verbose ../vr7.patch
-          git apply --verbose ../vr8.patch
-          git apply --verbose ../vr9.patch
-          git apply --verbose ../vr10.patch
-          git apply --verbose ../vr11.patch
-          git apply --verbose ../vr12.patch
-          git status --short | head -40
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-
-      - name: Flutter dependencies
-        working-directory: src
-        run: |
-          flutter pub get
-          flutter gen-l10n
-      - name: Ephemeral signing key
-        working-directory: src
-        run: |
-          set -euo pipefail
-          keytool -genkeypair -keystore android/vr-upload.jks -storetype JKS \
-            -keyalg RSA -keysize 2048 -validity 10000 -alias vr \
-            -storepass sakuramedia -keypass sakuramedia \
-            -dname "CN=SakuraMedia VR, OU=Self, O=Self, L=NA, S=NA, C=CN"
-          printf 'storeFile=vr-upload.jks\nstorePassword=sakuramedia\nkeyAlias=vr\nkeyPassword=sakuramedia\n' > android/key.properties
-
-      - name: Build APK
-        working-directory: src
-        run: |
-          set -o pipefail
-          flutter build apk --release --target-platform android-arm64 2>&1 | tee build.log
-
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: sakuramedia-vr-android
-          path: src/build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-
-      - name: Publish APK to release
-        if: success()
-        working-directory: src
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG=vr-android-latest
-          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
-              --title "SakuraMedia VR for Android (signed)" \
-              --notes "上游 ${UPSTREAM_REF} + 本项目 VR 补丁；每次构建后覆盖更新。"
-          fi
-          gh release upload "$TAG" build/app/outputs/flutter-apk/app-release.apk --clobber -R "$GITHUB_REPOSITORY"
-
-      - name: Publish build log on failure
-        if: failure()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -uo pipefail
-          LOG="$(mktemp)"
-          if [ -f src/build.log ]; then tail -c 180000 src/build.log > "$LOG"; else echo "no build.log" > "$LOG"; fi
-          WORK="$(mktemp -d)"
-          cd "$WORK"
-          git init -q .
-          git config user.email ci@github.local
-          git config user.name ci
-          cp "$LOG" build.log
-          git add build.log
-          git commit -qm "android ci log run ${GITHUB_RUN_ID}"
           git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/buildlog
