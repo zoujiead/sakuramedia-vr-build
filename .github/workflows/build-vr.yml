@@ -2,7 +2,7 @@ name: Build VR Client
 
 # 上游源码 + 本仓库补丁（vr.patch 分片 + vr2/vr3/vr4/vr5 增量）→ 未签名 IPA（可选 APK）。
 # 构建成功后自动发到 Release（tag: vr-ios-latest），提供公网直链。
-# retry: 8
+# retry: 9
 on:
   workflow_dispatch:
     inputs:
@@ -31,7 +31,7 @@ env:
   DELTA2_SHA: ac7b42a307b60885eab54665fcc83715f1385e904b0897af0cc01fdc2b5a7e19
   DELTA3_SHA: bc1a262b5749b45705d47d8f72d56e514ef3e44d33654fe568bd0eb2f93b6a57
   DELTA4_SHA: d7647e625348d64d857963ff3a9887ec8da58ebf26ea214328326ceec2b991c9
-  DELTA5_SHA: dca6aa24f8c1911f88452d7eda99760b1a43c97a15e96464b078aba4a9f920d5
+  DELTA5_SHA: 911e200ebfb710229e77cda0f3f8e30ca8ae888658f838b1a63be6e85038c3de
 
 jobs:
   ios:
