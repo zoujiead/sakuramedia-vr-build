@@ -2,8 +2,14 @@ name: Build VR Client
 
 # 上游源码 + 本仓库 patch/ 下的增量补丁 → 未签名 IPA，成功后覆盖发到 Release（tag: vr-ios-latest）。
 # 补丁还原逻辑在 .github/scripts/restore_patches.py（带 sha256 断言，防止分片被抄坏）。
+# 基线不再写死：每次运行自动取上游最新 vX.Y.Z tag，也可在 Run workflow 时手动指定。
 on:
   workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: '上游 tag / commit；留空 = 自动取最新 release tag'
+        required: false
+        default: ''
   push:
     branches: [main]
     paths-ignore:
@@ -14,7 +20,6 @@ permissions:
 
 env:
   UPSTREAM_REPO: tinypinglite/sakuramedia
-  UPSTREAM_REF: b1fef60c0e31e71f47416c46ea1704c5b1189fbf
   FLUTTER_VERSION: 3.47.4
 
 jobs:
@@ -27,11 +32,26 @@ jobs:
         with:
           path: build-scripts
 
+      - name: Resolve upstream ref
+        id: upstream
+        run: |
+          set -euo pipefail
+          REF="${{ inputs.upstream_ref }}"
+          if [ -z "$REF" ]; then
+            REF="$(git ls-remote --tags --refs "https://github.com/${UPSTREAM_REPO}.git" \
+              | awk -F/ '{print $NF}' \
+              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+              | sort -V | tail -1)"
+          fi
+          test -n "$REF"
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "upstream ref: $REF"
+
       - name: Checkout upstream sources
         uses: actions/checkout@v5
         with:
           repository: ${{ env.UPSTREAM_REPO }}
-          ref: ${{ env.UPSTREAM_REF }}
+          ref: ${{ steps.upstream.outputs.ref }}
           path: src
 
       - name: Restore patches
@@ -41,13 +61,16 @@ jobs:
           python3 .github/scripts/restore_patches.py
 
       - name: Apply patches
+        id: build
         working-directory: src
         run: |
           set -euo pipefail
           for p in vr vr2 vr3 vr4 vr5 vr6 vr7 vr8 vr9 vr10 vr11 vr12 vr13; do
             git apply --verbose "../build-scripts/$p.patch"
           done
-          grep -n '^version:' pubspec.yaml
+          APP_VERSION="$(sed -n 's/^version: *\([0-9.]\+\).*/\1/p' pubspec.yaml | head -1)"
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "app version: $APP_VERSION"
           git status --short | head -40
 
       - uses: subosito/flutter-action@v2
@@ -84,6 +107,8 @@ jobs:
           zip -qry sakuramedia-vr-ios.ipa Payload
           shasum -a 256 sakuramedia-vr-ios.ipa | tee sakuramedia-vr-ios.ipa.sha256
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Payload/Runner.app/Info.plist
+          printf 'upstream_ref=%s\napp_version=%s\nrun=%s\n' "${{ steps.upstream.outputs.ref }}" "${{ steps.build.outputs.app_version }}" "$GITHUB_RUN_ID" > sakuramedia-vr-ios.buildinfo
+          cat sakuramedia-vr-ios.buildinfo
           ls -lh sakuramedia-vr-ios.ipa
 
       - uses: actions/upload-artifact@v4
@@ -93,6 +118,7 @@ jobs:
           path: |
             src/sakuramedia-vr-ios.ipa
             src/sakuramedia-vr-ios.ipa.sha256
+            src/sakuramedia-vr-ios.buildinfo
           if-no-files-found: error
 
       - name: Publish IPA to release
@@ -103,12 +129,14 @@ jobs:
         run: |
           set -euo pipefail
           TAG=vr-ios-latest
+          NOTES="上游 ${{ steps.upstream.outputs.ref }} + 本项目 VR 补丁（v${{ steps.build.outputs.app_version }}）；每次构建后覆盖更新。未签名，请用 Sideloadly / AltStore / TrollStore 自签安装。"
           if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
               --title "SakuraMedia VR for iOS (unsigned)" \
-              --notes "上游 ${UPSTREAM_REF} + 本项目 VR 补丁；每次构建后覆盖更新。未签名，请用 Sideloadly / AltStore / TrollStore 自签安装。"
+              --notes "$NOTES"
           fi
-          gh release upload "$TAG" sakuramedia-vr-ios.ipa sakuramedia-vr-ios.ipa.sha256 --clobber -R "$GITHUB_REPOSITORY"
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes "$NOTES"
+          gh release upload "$TAG" sakuramedia-vr-ios.ipa sakuramedia-vr-ios.ipa.sha256 sakuramedia-vr-ios.buildinfo --clobber -R "$GITHUB_REPOSITORY"
 
       - name: Publish build log on failure
         if: failure()
