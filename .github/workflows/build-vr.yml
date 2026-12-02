@@ -68,7 +68,8 @@ jobs:
           for p in vr vr2 vr3 vr4 vr5 vr6 vr7 vr8 vr9 vr10 vr11 vr12 vr13; do
             git apply --verbose "../build-scripts/$p.patch"
           done
-          APP_VERSION="$(sed -n 's/^version: *\([0-9.]\+\).*/\1/p' pubspec.yaml | head -1)"
+          # macOS 的 BSD sed 不支持 \+，这里用 awk 取版本号
+          APP_VERSION="$(awk '/^version:/{print $2; exit}' pubspec.yaml | cut -d+ -f1)"
           echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
           echo "app version: $APP_VERSION"
           git status --short | head -40
