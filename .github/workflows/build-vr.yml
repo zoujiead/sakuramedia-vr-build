@@ -149,7 +149,7 @@ jobs:
               --title "SakuraMedia VR for iOS (unsigned)" \
               --notes "$NOTES"
           fi
-          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes "$NOTES"
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" -f body="$NOTES" >/dev/null || echo "::warning::release 说明没更新（不影响产物）"
           gh release upload "$TAG" sakuramedia-vr-ios.ipa sakuramedia-vr-ios.ipa.sha256 sakuramedia-vr-ios.buildinfo --clobber -R "$GITHUB_REPOSITORY"
 
       - name: Publish build log on failure
