@@ -81,6 +81,7 @@ jobs:
           rm -f pubspec.yaml.bak
           APP_VERSION="$UPV"
           echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_number=$CODE" >> "$GITHUB_OUTPUT"
           echo "app version: $APP_VERSION (build $CODE)"
           grep -n '^version:' pubspec.yaml
           git status --short | head -40
@@ -120,7 +121,7 @@ jobs:
           shasum -a 256 sakuramedia-vr-ios.ipa | tee sakuramedia-vr-ios.ipa.sha256
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Payload/Runner.app/Info.plist
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Payload/Runner.app/Info.plist
-          printf 'upstream_ref=%s\napp_version=%s\nbuild_number=%s\nrun=%s\n' "${{ steps.upstream.outputs.ref }}" "${{ steps.build.outputs.app_version }}" "$CODE" "$GITHUB_RUN_ID" > sakuramedia-vr-ios.buildinfo
+          printf 'upstream_ref=%s\napp_version=%s\nbuild_number=%s\nrun=%s\n' "${{ steps.upstream.outputs.ref }}" "${{ steps.build.outputs.app_version }}" "${{ steps.build.outputs.build_number }}" "$GITHUB_RUN_ID" > sakuramedia-vr-ios.buildinfo
           cat sakuramedia-vr-ios.buildinfo
           ls -lh sakuramedia-vr-ios.ipa
 
@@ -142,7 +143,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG=vr-ios-latest
-          NOTES="上游 ${{ steps.upstream.outputs.ref }} + 本项目 VR 补丁（与官方同版本 v${{ steps.build.outputs.app_version }}）；每次构建后覆盖更新。未签名，请用 Sideloadly / AltStore / TrollStore 自签安装。"
+          NOTES="上游 ${{ steps.upstream.outputs.ref }} + 本项目 VR 补丁（与官方同版本号 v${{ steps.build.outputs.app_version }}）；每次构建后覆盖更新。未签名，请用 Sideloadly / AltStore / TrollStore 自签安装。"
           if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
               --title "SakuraMedia VR for iOS (unsigned)" \
